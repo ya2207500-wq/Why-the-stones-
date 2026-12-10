@@ -1,0 +1,274 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>من فقير إلى مليونير 3D</title>
+<style>
+body{margin:0;overflow:hidden;font-family:Arial;background:#87ceeb}
+#ui{position:absolute;top:10px;right:10px;color:white;background:#17252dcc;padding:12px;border-radius:12px;line-height:1.8}
+#message{position:absolute;top:130px;left:50%;transform:translateX(-50%);color:white;background:#17252ddd;padding:10px;border-radius:10px}
+.controls{position:absolute;bottom:20px;right:15px;display:grid;grid-template-columns:55px 55px 55px;gap:6px}
+button{border:0;border-radius:12px;padding:13px;background:#263b50;color:white;font-size:16px;font-weight:bold}
+#actions{position:absolute;bottom:20px;left:15px;display:flex;flex-direction:column;gap:8px}
+</style>
+</head>
+<body>
+
+<div id="ui">
+💰 الفلوس: <span id="money">10</span><br>
+💎 الأحجار: <span id="stones">0</span><br>
+🏠 المباني: <span id="buildings">0</span><br>
+⭐ المستوى: <span id="level">1</span>
+</div>
+
+<div id="message">ابدأ رحلتك من الفقر إلى الثراء!</div>
+
+<div class="controls">
+<button onclick="move(0,1)">⬆️</button>
+<button onclick="move(-1,0)">⬅️</button>
+<button onclick="move(0,-1)">⬇️</button>
+<button onclick="move(1,0)">➡️</button>
+</div>
+
+<div id="actions">
+<button onclick="mine()">⛏️ تعدين</button>
+<button onclick="sell()">💰 بيع للتاجر</button>
+<button onclick="build()">🏠 بناء بيت (100)</button>
+<button onclick="trade()">🛒 تاجر الأدوات</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,30,100);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x536b35,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(20,40,20);
+sun.castShadow=true;
+scene.add(sun);
+
+function box(x,y,z,color,sx,sy,sz){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),
+ new THREE.MeshStandardMaterial({color}));
+ m.position.set(x,y,z);
+ m.castShadow=true;m.receiveShadow=true;
+ scene.add(m);return m;
+}
+
+// الأرض
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(200,200),
+ new THREE.MeshStandardMaterial({color:0x579447})
+);
+ground.rotation.x=-Math.PI/2;
+ground.receiveShadow=true;
+scene.add(ground);
+
+// الجبال
+for(let i=0;i<12;i++){
+ const mountain=new THREE.Mesh(
+ new THREE.ConeGeometry(5+Math.random()*5,10+Math.random()*12,5),
+ new THREE.MeshStandardMaterial({color:0x77766d})
+ );
+ mountain.position.set(-35+i*7,6,-30-Math.random()*15);
+ scene.add(mountain);
+}
+
+// شخصية اللاعب
+const player=new THREE.Group();
+const body=new THREE.Mesh(
+ new THREE.CapsuleGeometry(.45,.9,4,8),
+ new THREE.MeshStandardMaterial({color:0x315c9b})
+);
+body.position.y=1.1;
+player.add(body);
+
+const head=new THREE.Mesh(
+ new THREE.SphereGeometry(.35,16,16),
+ new THREE.MeshStandardMaterial({color:0xc98b60})
+);
+head.position.y=1.95;
+player.add(head);
+
+scene.add(player);
+player.position.set(0,0,5);
+
+// صخرة
+let rocks=[];
+function createRock(x,z,type){
+ const colors=[0x777777,0x20b9d5,0x9c42d6,0xffd700];
+ let rock=new THREE.Mesh(
+ new THREE.DodecahedronGeometry(.7,0),
+ new THREE.MeshStandardMaterial({
+ color:colors[type],
+ roughness:.5,
+ metalness:type>0?.5:0
+ })
+ );
+ rock.position.set(x,.6,z);
+ rock.userData.type=type;
+ rock.castShadow=true;
+ scene.add(rock);
+ rocks.push(rock);
+}
+for(let i=0;i<35;i++){
+ createRock(-25+Math.random()*50,-10+Math.random()*-35,
+ Math.random()<.65?0:Math.floor(1+Math.random()*3));
+}
+
+// تاجر
+const trader=box(8,1,-5,0x9b572a,3,2,2);
+box(8,2.2,-5,0xd7a54b,3.5,.3,2.5);
+const sign=box(8,3,-5,0x245b36,2,.8,.2);
+
+// منطقة بناء
+const plot=box(-8,.05,-8,0xb8a276,5,.1,5);
+
+// أشخاص في الشارع
+let people=[];
+for(let i=0;i<7;i++){
+ let p=new THREE.Group();
+ let b=new THREE.Mesh(new THREE.CapsuleGeometry(.25,.7,3,6),
+ new THREE.MeshStandardMaterial({color:Math.random()*0xffffff}));
+ b.position.y=.8;
+ p.add(b);
+ p.position.set(Math.random()*20-10,0,-15-Math.random()*15);
+ scene.add(p);
+ people.push(p);
+}
+
+let money=10,stones=0,buildings=0,level=1;
+let bestRock=null;
+let message=document.getElementById("message");
+
+function updateUI(){
+ document.getElementById("money").textContent=money;
+ document.getElementById("stones").textContent=stones;
+ document.getElementById("buildings").textContent=buildings;
+ document.getElementById("level").textContent=level;
+}
+
+function say(t){
+ message.textContent=t;
+}
+
+function nearestRock(){
+ let nearest=null,dist=3;
+ rocks.forEach(r=>{
+  let d=player.position.distanceTo(r.position);
+  if(d<dist){dist=d;nearest=r;}
+ });
+ return nearest;
+}
+
+function mine(){
+ let r=nearestRock();
+ if(!r){say("اقترب من حجر عشان تكسره ⛏️");return;}
+ let value=[1,5,15,40][r.userData.type];
+ stones+=value;
+ scene.remove(r);
+ rocks=rocks.filter(x=>x!==r);
+ say("جمعت حجر! 💎");
+ updateUI();
+ setTimeout(()=>{
+  if(rocks.length<25){
+   createRock(-25+Math.random()*50,-10-Math.random()*35,
+   Math.floor(Math.random()*4));
+  }
+ },3000);
+}
+
+function sell(){
+ if(player.position.distanceTo(trader.position)>5){
+  say("روح لمحل التاجر الأول!");
+  return;
+ }
+ if(stones===0){say("المخزن فاضي! اجمع أحجار الأول.");return;}
+ let price=stones*3;
+ money+=price;
+ stones=0;
+ level=Math.floor(money/200)+1;
+ say("بعت الأحجار وكسبت "+price+" جنيه! 💰");
+ updateUI();
+}
+
+function build(){
+ if(player.position.distanceTo(plot.position)>6){
+  say("روح لأرض البناء الأول!");
+  return;
+ }
+ if(money<100){say("محتاج 100 جنيه عشان تبني بيت!");return;}
+ money-=100;
+ buildings++;
+ let x=plot.position.x+(buildings%3)*6;
+ let z=plot.position.z-Math.floor(buildings/3)*6;
+ box(x,1,z,0xd5b58a,4,2.5,4);
+ box(x,2.7,z,0x8c4430,4.5,.5,4.5);
+ box(x,1,z+2.01,0x553322,.9,1.8,.1);
+ say("مبروك! بنيت بيت جديد 🏠");
+ updateUI();
+}
+
+function trade(){
+ if(player.position.distanceTo(trader.position)>5){
+  say("اقترب من التاجر عشان تشتري!");
+  return;
+ }
+ if(money<30){say("معاك فلوس مش كفاية للأداة!");return;}
+ money-=30;
+ say("اشتريت أداة تعدين جديدة! ⛏️");
+ updateUI();
+}
+
+// حركة
+function move(x,z){
+ player.position.x+=x;
+ player.position.z+=z;
+ player.position.x=Math.max(-48,Math.min(48,player.position.x));
+ player.position.z=Math.max(-48,Math.min(48,player.position.z));
+ player.rotation.y=Math.atan2(x,z);
+}
+
+// كيبورد
+window.addEventListener("keydown",e=>{
+ if(e.key==="ArrowUp"||e.key==="w")move(0,-1);
+ if(e.key==="ArrowDown"||e.key==="s")move(0,1);
+ if(e.key==="ArrowLeft"||e.key==="a")move(-1,0);
+ if(e.key==="ArrowRight"||e.key==="d")move(1,0);
+ if(e.key==="e")mine();
+});
+
+// الكاميرا
+function animate(){
+ requestAnimationFrame(animate);
+ camera.position.lerp(
+ new THREE.Vector3(player.position.x+8,9,player.position.z+12),.08
+ );
+ camera.lookAt(player.position.x,1,player.position.z);
+ people.forEach((p,i)=>{
+  p.position.x+=Math.sin(Date.now()*.0005+i)*.012;
+ });
+ renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+updateUI();
+</script>
+</body>
+</html>
